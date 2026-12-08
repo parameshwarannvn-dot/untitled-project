@@ -1,0 +1,59 @@
+{
+  "expo": {
+    "name": "DocuCheck",
+    "slug": "docucheck-mobile",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "scheme": "docucheck",
+    "userInterfaceStyle": "dark",
+    "splash": {
+      "image": "./assets/splash.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#05070f"
+    },
+    "assetBundlePatterns": ["**/*"],
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.docucheck.mobile",
+      "infoPlist": {
+        "NSCameraUsageDescription": "DocuCheck uses the camera to scan documents for duplicate detection.",
+        "NSPhotoLibraryUsageDescription": "DocuCheck reads photos of documents from your library.",
+        "NSPhotoLibraryAddUsageDescription": "DocuCheck saves scanned documents to your library."
+      }
+    },
+    "android": {
+      "package": "com.docucheck.mobile",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#05070f"
+      },
+      "permissions": ["android.permission.CAMERA", "android.permission.READ_EXTERNAL_STORAGE"],
+      "edgeToEdgeEnabled": true
+    },
+    "web": {
+      "bundler": "metro"
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "DocuCheck uses the camera to scan documents for duplicate detection."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "DocuCheck reads photos of documents from your library."
+        }
+      ],
+      "expo-document-picker",
+      "expo-secure-store",
+      "expo-image-manipulator"
+    ],
+    "extra": {
+      "apiUrl": null
+    }
+  }
+}
