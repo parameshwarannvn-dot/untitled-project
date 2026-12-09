@@ -13,9 +13,17 @@ interface Upcoming {
   daysLeft: number;
 }
 
+interface Buckets {
+  expired: number;
+  d7: number;
+  d30: number;
+  d90: number;
+}
+
 export function ExpiryView() {
   const [upcoming, setUpcoming] = useState<Upcoming[]>([]);
   const [alerts, setAlerts] = useState<any[]>([]);
+  const [buckets, setBuckets] = useState<Buckets>({ expired: 0, d7: 0, d30: 0, d90: 0 });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -23,11 +31,12 @@ export function ExpiryView() {
     setLoading(true);
     setError(null);
     try {
-      const data = await api<{ upcoming: Upcoming[]; alerts: any[] }>(
+      const data = await api<{ upcoming: Upcoming[]; alerts: any[]; buckets?: Buckets }>(
         "/api/expiry",
       );
       setUpcoming(data.upcoming || []);
       setAlerts(data.alerts || []);
+      setBuckets(data.buckets || { expired: 0, d7: 0, d30: 0, d90: 0 });
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not load expiry alerts");
     } finally {
@@ -73,16 +82,22 @@ export function ExpiryView() {
         </div>
       ) : (
         <>
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
             <div className="dc-panel p-4">
-              <p className="text-xs text-muted-foreground">Expiring within 120 days</p>
-              <p className="mt-2 text-3xl font-semibold">{soon.length}</p>
+              <p className="text-xs text-muted-foreground">Expired</p>
+              <p className="mt-2 text-3xl font-semibold text-rose-400">{buckets.expired}</p>
             </div>
             <div className="dc-panel p-4">
-              <p className="text-xs text-muted-foreground">Already expired</p>
-              <p className="mt-2 text-3xl font-semibold text-rose-400">
-                {expired.length}
-              </p>
+              <p className="text-xs text-muted-foreground">Within 7 days</p>
+              <p className="mt-2 text-3xl font-semibold text-amber-300">{buckets.d7}</p>
+            </div>
+            <div className="dc-panel p-4">
+              <p className="text-xs text-muted-foreground">Within 30 days</p>
+              <p className="mt-2 text-3xl font-semibold text-amber-300">{buckets.d30}</p>
+            </div>
+            <div className="dc-panel p-4">
+              <p className="text-xs text-muted-foreground">Within 90 days</p>
+              <p className="mt-2 text-3xl font-semibold">{buckets.d90}</p>
             </div>
             <div className="dc-panel p-4">
               <p className="text-xs text-muted-foreground">Notifications raised</p>

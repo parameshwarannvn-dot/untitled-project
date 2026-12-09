@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireUserOr401, handleError } from "@/lib/server/http";
 import { getDb } from "@/lib/server/db";
-import { daysUntil } from "@/lib/analysis/fields";
+import { daysUntil, expiryBucket } from "@/lib/analysis/fields";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -12,7 +12,7 @@ export async function GET(request: Request) {
     if ("response" in auth) return auth.response;
     const { user } = auth;
     const db = getDb();
-    const shared = user.role === "admin" || user.role === "staff";
+    const shared = user.role === "admin";
     const scopeSql = shared ? "" : "AND d.user_id = ?";
     const scopeArgs = shared ? [] : [user.id];
 
@@ -33,7 +33,11 @@ export async function GET(request: Request) {
     }[];
 
     const upcoming = docs
-      .map((d) => ({ ...d, daysLeft: daysUntil(d.expiry_date) }))
+      .map((d) => ({
+        ...d,
+        daysLeft: daysUntil(d.expiry_date),
+        bucket: expiryBucket(d.expiry_date),
+      }))
       .filter((d) => d.daysLeft !== null && (d.daysLeft as number) <= 120)
       .sort((a, b) => (a.daysLeft as number) - (b.daysLeft as number));
 
@@ -44,9 +48,18 @@ export async function GET(request: Request) {
       )
       .all(user.id);
 
+    const within = (max: number) =>
+      upcoming.filter((d) => (d.daysLeft as number) >= 0 && (d.daysLeft as number) <= max);
+
     return NextResponse.json({
       upcoming,
       expired: upcoming.filter((d) => (d.daysLeft as number) < 0),
+      buckets: {
+        expired: upcoming.filter((d) => (d.daysLeft as number) < 0).length,
+        d7: within(7).length,
+        d30: within(30).length,
+        d90: within(90).length,
+      },
       alerts,
     });
   } catch (e) {

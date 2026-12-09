@@ -13,7 +13,7 @@ export async function GET(request: Request) {
     const db = getDb();
     const url = new URL(request.url);
     const limit = Math.min(Number(url.searchParams.get("limit") || 100), 500);
-    const shared = user.role === "admin" || user.role === "staff";
+    const shared = user.role === "admin";
     const scopeSql = shared ? "" : "AND user_id = ?";
     const scopeArgs = shared ? [] : [user.id];
 

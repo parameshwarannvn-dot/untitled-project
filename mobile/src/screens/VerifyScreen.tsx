@@ -8,10 +8,11 @@ import { api, fileFromUri } from "@/lib/api";
 import { colors } from "@/lib/theme";
 
 interface Report {
-  score: number;
-  level: string;
-  signals: { label: string; detail: string; severity: string }[];
-  disclaimer?: string;
+  riskScore: number;
+  level: "low" | "medium" | "high";
+  findings: { severity: string; title: string; detail: string }[];
+  checks: { name: string; status: "pass" | "warn" | "fail"; detail: string }[];
+  disclaimer: string;
 }
 
 interface VerifyResult {
@@ -114,7 +115,7 @@ export default function VerifyScreen() {
           <Text style={styles.docName}>{result.name}</Text>
           <View style={styles.scoreRow}>
             <Text style={[styles.score, { color: levelColor }]}>
-              {result.report.score}
+              {result.report.riskScore}
             </Text>
             <View style={{ flex: 1 }}>
               <Badge
@@ -122,17 +123,18 @@ export default function VerifyScreen() {
                 color={levelColor}
               />
               <Text style={styles.scoreHint}>
-                Higher scores mean more indicators worth a human review.
+                Risk score {result.report.riskScore}/100. Higher scores mean more
+                indicators worth a human review.
               </Text>
             </View>
           </View>
 
           <SectionTitle>Indicators</SectionTitle>
-          {result.report.signals?.length ? (
-            result.report.signals.map((s, i) => (
-              <View key={`${s.label}-${i}`} style={styles.signal}>
+          {result.report.findings?.length ? (
+            result.report.findings.map((s, i) => (
+              <View key={`${s.title}-${i}`} style={styles.signal}>
                 <Text style={styles.signalLabel}>
-                  {s.label} · {s.severity}
+                  {s.title} · {s.severity}
                 </Text>
                 <Text style={styles.signalDetail}>{s.detail}</Text>
               </View>
@@ -140,6 +142,17 @@ export default function VerifyScreen() {
           ) : (
             <Text style={styles.muted}>No manipulation indicators found.</Text>
           )}
+
+          {result.report.checks?.length ? (
+            <>
+              <SectionTitle>Checks performed</SectionTitle>
+              {result.report.checks.map((c, i) => (
+                <Text key={`${c.name}-${i}`} style={styles.muted}>
+                  • {c.name}: {c.detail}
+                </Text>
+              ))}
+            </>
+          ) : null}
 
           {result.warnings?.length ? (
             <>

@@ -144,7 +144,7 @@ export function ErrorBox({ message }: { message: string }) {
 export function Field({
   label,
   ...props
-}: React.ComponentProps<typeof TextInput>) {
+}: React.ComponentProps<typeof TextInput> & { label: string }) {
   return (
     <View style={styles.field}>
       <Text style={styles.fieldLabel}>{label}</Text>

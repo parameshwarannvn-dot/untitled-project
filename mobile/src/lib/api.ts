@@ -1,4 +1,5 @@
 import Constants from "expo-constants";
+import { Platform } from "react-native";
 import * as SecureStore from "expo-secure-store";
 
 /**
@@ -8,11 +9,26 @@ import * as SecureStore from "expo-secure-store";
  *  1. A value the user saved in the app (Settings screen).
  *  2. EXPO_PUBLIC_API_URL from the environment / .env file.
  *  3. The value baked into app.json "extra.apiUrl".
- *  4. A sensible default for the current platform.
+ *  4. In Expo Go, the dev machine's host (so a phone on the same Wi-Fi reaches
+ *     the laptop automatically).
+ *  5. A sensible default for the current platform.
  */
 const DEFAULT_ANDROID_EMULATOR = "http://10.0.2.2:4000";
+const API_PORT = 4000;
 
 let cachedBaseUrl: string | null = null;
+
+function devHostFromExpo(): string | null {
+  const hostUri =
+    Constants.expoConfig?.hostUri ||
+    (Constants as unknown as { expoGoConfig?: { debuggerHost?: string } })
+      .expoGoConfig?.debuggerHost ||
+    null;
+  if (!hostUri) return null;
+  const host = hostUri.split(":")[0];
+  if (!host) return null;
+  return `http://${host}:${API_PORT}`;
+}
 
 export function defaultBaseUrl(): string {
   const fromEnv = process.env.EXPO_PUBLIC_API_URL;
@@ -21,10 +37,13 @@ export function defaultBaseUrl(): string {
     ?.apiUrl;
   if (typeof extra === "string" && extra) return extra.replace(/\/$/, "");
   // Android emulators reach the host machine through 10.0.2.2.
-  if (Constants.platform === "android" && !Constants.isDevice) {
+  if (Platform.OS === "android" && !Constants.isDevice) {
     return DEFAULT_ANDROID_EMULATOR;
   }
-  return "http://localhost:4000";
+  // Expo Go on a physical device: use the same host that serves the bundle.
+  const devHost = devHostFromExpo();
+  if (devHost) return devHost;
+  return `http://localhost:${API_PORT}`;
 }
 
 const BASE_URL_KEY = "docucheck_api_base_url";

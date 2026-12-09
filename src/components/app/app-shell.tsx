@@ -17,6 +17,7 @@ import {
   X,
   Upload,
   Shield,
+  Settings,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api-client";
@@ -31,6 +32,7 @@ const NAV = [
   { href: "/versions", label: "Versions", icon: GitCompare },
   { href: "/expiry", label: "Expiry Alerts", icon: BellRing },
   { href: "/activity", label: "Activity Log", icon: History },
+  { href: "/settings", label: "Settings", icon: Settings },
 ];
 
 const MOBILE_NAV = [

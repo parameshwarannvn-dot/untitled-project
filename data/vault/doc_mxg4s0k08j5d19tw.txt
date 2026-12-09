@@ -1,0 +1,4 @@
+Electricity Bill
+Account number 99881. Billing period January to March 2024.
+Amount payable 1450 rupees. Due date 15/04/2024. Payment receipt enclosed.
+Customer address: 42 Long Street, Springfield.

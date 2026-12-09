@@ -8,6 +8,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { Button, Card, ErrorBox, Field } from "@/components/ui";
 import { useAuth } from "@/lib/auth";
@@ -15,6 +16,7 @@ import { colors } from "@/lib/theme";
 
 export default function LoginScreen() {
   const { signIn } = useAuth();
+  const router = useRouter();
   const insets = useSafeAreaInsets();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -86,6 +88,13 @@ export default function LoginScreen() {
         <Text style={styles.hint}>
           Use the same account you created on the web dashboard.
         </Text>
+        <Text
+          style={styles.link}
+          accessibilityRole="button"
+          onPress={() => router.push("/(auth)/register")}
+        >
+          New to DocuCheck? Create an account
+        </Text>
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -118,5 +127,12 @@ const styles = StyleSheet.create({
     fontSize: 12,
     textAlign: "center",
     marginTop: 8,
+  },
+  link: {
+    color: colors.primary,
+    fontSize: 13,
+    fontWeight: "600",
+    textAlign: "center",
+    marginTop: 18,
   },
 });

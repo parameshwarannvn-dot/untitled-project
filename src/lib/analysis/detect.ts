@@ -1,4 +1,5 @@
 import {
+  contentTokens,
   cosine,
   cosineDense,
   diffWords,
@@ -105,6 +106,7 @@ export function detectDuplicate(
   const { vectors, idf } = tfidfMatrix([incoming.text, ...docs]);
   const incomingVector = vectors[0];
   const incomingEmbed = weightedEmbed(incoming.text, idf);
+  const incomingTokenCount = contentTokens(incoming.text).length;
 
   const scored = candidates.map((c, idx) => {
     const candidateText = c.text || "";
@@ -131,6 +133,19 @@ export function detectDuplicate(
       const visualSignal = contentSupport > 0.2 ? ph : ph * 0.25;
       final = 0.72 * textSignal + 0.28 * visualSignal;
       if (contentSupport < 0.25) final = Math.min(final, 0.5);
+      // Identical (or near-identical) extracted text is a duplicate even when
+      // the bytes differ because the file was re-saved, re-encoded or renamed.
+      if (tfidf >= 0.93 && rare >= 0.85 && ord >= 0.9) {
+        final = Math.max(final, 0.9);
+      } else if (ord >= 0.88 && jac >= 0.7) {
+        // Same wording in almost the same order with most keywords shared:
+        // a lightly edited copy rather than an unrelated look-alike.
+        final = Math.max(final, 0.58);
+      }
+      // Very short snippets (a few words) produce unreliable text similarity,
+      // so they can only be "similar" on strong visual evidence, never a
+      // confident duplicate without an exact hash.
+      if (incomingTokenCount < 8 && ph < 0.95) final = Math.min(final, 0.45);
       final = Math.max(0, Math.min(0.99, final));
     }
     return {
@@ -197,25 +212,30 @@ export function detectDuplicate(
     }
   }
 
-  const runnersUp = scored.slice(1, 4).map((s) => ({
-    id: s.candidate.id,
-    name: s.candidate.name,
-    similarity: s.final,
-    category:
-      s.final >= LIKELY
-        ? ("Likely Duplicate" as DuplicateCategory)
-        : s.final >= SIMILAR
-          ? ("Similar Document" as DuplicateCategory)
-          : s.final >= REVIEW
-            ? ("Requires Manual Review" as DuplicateCategory)
-            : ("No Match Found" as DuplicateCategory),
-  }));
+  const runnersUp = scored
+    .slice(1, 4)
+    .filter((s) => s.final >= REVIEW)
+    .map((s) => ({
+      id: s.candidate.id,
+      name: s.candidate.name,
+      similarity: s.final,
+      category:
+        s.final >= LIKELY
+          ? ("Likely Duplicate" as DuplicateCategory)
+          : s.final >= SIMILAR
+            ? ("Similar Document" as DuplicateCategory)
+            : ("Requires Manual Review" as DuplicateCategory),
+    }));
+
+  // A "No Match Found" result must not expose or link a closest candidate as
+  // though it were a match.
+  const isMatch = category !== "No Match Found";
 
   return {
     category,
-    similarity: top.final,
-    matchId: top.candidate.id,
-    matchName: top.candidate.name,
+    similarity: isMatch ? top.final : 0,
+    matchId: isMatch ? top.candidate.id : null,
+    matchName: isMatch ? top.candidate.name : null,
     reason: reasons.join(" "),
     breakdown: b,
     isVersionCandidate,

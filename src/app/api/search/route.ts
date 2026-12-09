@@ -69,7 +69,7 @@ export async function GET(request: Request) {
 
     const where: string[] = ["status != 'deleted'"];
     const params: (string | number)[] = [];
-    if (user.role !== "admin" && user.role !== "staff") {
+    if (user.role !== "admin") {
       where.push("user_id = ?");
       params.push(user.id);
     }

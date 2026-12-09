@@ -5,6 +5,7 @@ import { assessRisk } from "@/lib/analysis/detect";
 import { extractFields } from "@/lib/analysis/fields";
 import { extractText, isImage, isPdf, pdfFonts, pdfPageImages } from "@/lib/analysis/extract";
 import { perceptualHash } from "@/lib/analysis/hash";
+import { validateFile } from "@/lib/server/files";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -26,9 +27,14 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Attach a document to verify" }, { status: 400 });
     }
     const buf = Buffer.from(await file.arrayBuffer());
-    const ext = (file.name.split(".").pop() || "").toLowerCase();
+    const validation = validateFile(buf, file.name || "document.pdf");
+    if (!validation.ok) {
+      return NextResponse.json({ error: validation.error }, { status: 400 });
+    }
+    const ext = validation.ext;
+    const mime = validation.mime;
 
-    const extraction = await extractText(buf, file.type, ext);
+    const extraction = await extractText(buf, mime, ext);
     const fields = extractFields(extraction.text, file.name);
 
     let elaScore = 0;
@@ -36,7 +42,7 @@ export async function POST(request: Request) {
     let dimensions: { width: number; height: number } | null = null;
     let phash: string | null = null;
 
-    if (isImage(file.type, ext)) {
+    if (isImage(mime, ext)) {
       const ela = await elaAnalysis(buf);
       elaScore = ela.score;
       elaRegion = ela.region;
@@ -44,7 +50,7 @@ export async function POST(request: Request) {
       const sharp = (await import("sharp")).default;
       const meta = await sharp(buf).metadata();
       if (meta.width && meta.height) dimensions = { width: meta.width, height: meta.height };
-    } else if (isPdf(buf, file.type)) {
+    } else if (isPdf(buf, mime)) {
       const pages = await pdfPageImages(buf, 1, 1.2);
       if (pages.length) {
         const ela = await elaAnalysis(pages[0]);
@@ -54,7 +60,7 @@ export async function POST(request: Request) {
       }
     }
 
-    const fonts = isPdf(buf, file.type) ? await pdfFonts(buf) : [];
+    const fonts = isPdf(buf, mime) ? await pdfFonts(buf) : [];
     const report = assessRisk({
       elaScore,
       elaRegion,

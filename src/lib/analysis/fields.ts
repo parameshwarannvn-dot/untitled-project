@@ -40,41 +40,153 @@ export function detectDocType(text: string, filename: string): string {
 }
 
 const MONTHS =
-  "january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec";
+  "january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept|sep|oct|nov|dec";
 
-function parseDate(raw: string): string | null {
-  const text = raw.trim().replace(/[.]/g, " ").replace(/\s+/g, " ");
-  const dmy = text.match(new RegExp(`(\\d{1,2})[\\s-]+(${MONTHS})[\\s-]+(\\d{4})`, "i"));
-  if (dmy) {
-    const d = new Date(`${dmy[2]} ${dmy[1]}, ${dmy[3]}`);
-    if (!isNaN(d.getTime())) return d.toISOString().slice(0, 10);
+const MONTH_INDEX: Record<string, number> = {
+  jan: 0, january: 0,
+  feb: 1, february: 1,
+  mar: 2, march: 2,
+  apr: 3, april: 3,
+  may: 4,
+  jun: 5, june: 5,
+  jul: 6, july: 6,
+  aug: 7, august: 7,
+  sep: 8, sept: 8, september: 8,
+  oct: 9, october: 9,
+  nov: 10, november: 10,
+  dec: 11, december: 11,
+};
+
+function daysInMonth(year: number, monthIndex: number): number {
+  return new Date(Date.UTC(year, monthIndex + 1, 0)).getUTCDate();
+}
+
+/** Builds an ISO date (YYYY-MM-DD) and rejects impossible calendar dates. */
+function makeDate(year: number, monthIndex: number, day: number): string | null {
+  if (!Number.isFinite(year) || !Number.isFinite(monthIndex) || !Number.isFinite(day)) return null;
+  if (year < 1900 || year > 2200) return null;
+  if (monthIndex < 0 || monthIndex > 11) return null;
+  if (day < 1 || day > daysInMonth(year, monthIndex)) return null;
+  const iso = `${year.toString().padStart(4, "0")}-${(monthIndex + 1)
+    .toString()
+    .padStart(2, "0")}-${day.toString().padStart(2, "0")}`;
+  // Round-trip check guards against any remaining overflow.
+  const d = new Date(`${iso}T00:00:00Z`);
+  if (isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== iso) return null;
+  return iso;
+}
+
+function lastDayIso(year: number, monthIndex: number): string | null {
+  if (year < 1900 || year > 2200 || monthIndex < 0 || monthIndex > 11) return null;
+  return makeDate(year, monthIndex, daysInMonth(year, monthIndex));
+}
+
+/** Normalises a raw snippet so the date patterns below are easier to match. */
+function normalise(raw: string): string {
+  return raw
+    .replace(/[\u2010-\u2015]/g, "-")
+    .replace(/(\d)(st|nd|rd|th)\b/gi, "$1")
+    .replace(/[.]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * Parses the first recognisable date in a snippet. Supports ISO, day-month-name,
+ * month-day-name, month-name-year, numeric day/month/year (with US month/day
+ * disambiguation when unambiguous) and month/year. Returns YYYY-MM-DD or null.
+ */
+export function parseDateValue(raw: string): string | null {
+  const text = normalise(raw);
+  if (!text) return null;
+
+  // 1. ISO: 2027-12-31 / 2027/12/31
+  let m = text.match(/\b(19|20|21)(\d{2})[-/](\d{1,2})[-/](\d{1,2})\b/);
+  if (m) {
+    const year = Number(`${m[1]}${m[2]}`);
+    const month = Number(m[3]);
+    const day = Number(m[4]);
+    // A full ISO-shaped date that is impossible (e.g. 2027-02-31) must not be
+    // re-interpreted as a month/year, so return directly.
+    return makeDate(year, month - 1, day);
   }
-  const mdy = text.match(new RegExp(`(${MONTHS})[\\s-]+(\\d{1,2}),?[\\s-]+(\\d{4})`, "i"));
-  if (mdy) {
-    const d = new Date(`${mdy[1]} ${mdy[2]}, ${mdy[3]}`);
-    if (!isNaN(d.getTime())) return d.toISOString().slice(0, 10);
+
+  // 2. Day Month Year: 31 Dec 2027 / 31 December, 2027
+  m = text.match(
+    new RegExp(`\\b(\\d{1,2})[\\s-]+(${MONTHS})[\\s,-]+(\\d{4})\\b`, "i"),
+  );
+  if (m) {
+    const iso = makeDate(Number(m[3]), MONTH_INDEX[m[2].toLowerCase()], Number(m[1]));
+    if (iso) return iso;
   }
-  const numeric = text.match(/(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/);
-  if (numeric) {
-    const d = new Date(`${numeric[1]}-${numeric[2].padStart(2, "0")}-${numeric[3].padStart(2, "0")}`);
-    if (!isNaN(d.getTime())) return d.toISOString().slice(0, 10);
+
+  // 3. Month Day Year: Dec 31, 2027 / December 31 2027
+  m = text.match(
+    new RegExp(`\\b(${MONTHS})[\\s-]+(\\d{1,2})[\\s,-]+(\\d{4})\\b`, "i"),
+  );
+  if (m) {
+    const iso = makeDate(Number(m[3]), MONTH_INDEX[m[1].toLowerCase()], Number(m[2]));
+    if (iso) return iso;
   }
-  const ymd = text.match(/(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})/);
-  if (ymd) {
-    const d = new Date(`${ymd[3]}-${ymd[2].padStart(2, "0")}-${ymd[1].padStart(2, "0")}`);
-    if (!isNaN(d.getTime())) return d.toISOString().slice(0, 10);
+
+  // 4. Month Year: Dec 2027 (treated as the last day of that month)
+  m = text.match(new RegExp(`\\b(${MONTHS})[\\s,-]+(\\d{4})\\b`, "i"));
+  if (m) {
+    return lastDayIso(Number(m[2]), MONTH_INDEX[m[1].toLowerCase()]);
   }
+
+  // 5. Numeric with three parts: 31/12/2027 or 12/31/2027
+  m = text.match(/\b(\d{1,2})[-/](\d{1,2})[-/](\d{4})\b/);
+  if (m) {
+    const a = Number(m[1]);
+    const b = Number(m[2]);
+    const year = Number(m[3]);
+    if (a > 12) return makeDate(year, b - 1, a); // day/month/year
+    if (b > 12) return makeDate(year, a - 1, b); // month/day/year
+    // Ambiguous: prefer day/month/year (common on documents outside the US).
+    return makeDate(year, b - 1, a) ?? makeDate(year, a - 1, b);
+  }
+
+  // 6. Month/Year: 12/2027 or 2027/12
+  m = text.match(/\b(\d{1,2})[-/](\d{4})\b/);
+  if (m) return lastDayIso(Number(m[2]), Number(m[1]) - 1);
+  m = text.match(/\b(\d{4})[-/](\d{1,2})\b/);
+  if (m) return lastDayIso(Number(m[1]), Number(m[2]) - 1);
+
   return null;
 }
 
 const EXPIRY_LABEL = new RegExp(
-  `(expir(?:y|ation|es)|valid\\s*(?:upto|until|till)|validity|due\\s*date|last\\s*date)[^\\n:]{0,40}[:\\-]?\\s*([^\\n]{0,40})`,
-  "i",
+  [
+    "date\\s*of\\s*expir(?:y|ation)",
+    "expir(?:y|ation|es|ing)\\s*(?:date)?",
+    "exp\\s*date",
+    "valid\\s*(?:upto|up\\s*to|until|till|through|thru|to)",
+    "validity\\s*(?:date|upto|until)?",
+    "good\\s*(?:until|till|thru|through)",
+    "best\\s*before",
+    "renew(?:al)?\\s*(?:by|date)",
+    "due\\s*date",
+    "last\\s*date",
+  ].join("|"),
+  "gi",
 );
+
 const ISSUE_LABEL = new RegExp(
-  `(?:date\\s*of\\s*(?:issue|birth)|issued\\s*on|issue\\s*date|born\\s*on)[^\\n:]{0,30}[:\\-]?\\s*([^\\n]{0,40})`,
-  "i",
+  [
+    "date\\s*of\\s*issue",
+    "issue\\s*date",
+    "issued\\s*(?:on|at|date)",
+    "date\\s*of\\s*birth",
+    "birth\\s*date",
+    "born\\s*on",
+    "valid\\s*from",
+    "valid\\s*since",
+    "date\\s*of\\s*joining",
+  ].join("|"),
+  "gi",
 );
+
 const DOCNUM_LABEL = new RegExp(
   `(?:document\\s*(?:no|number|#)|doc\\s*(?:no|number)|reg(?:istration)?\\s*(?:no|number)|certificate\\s*(?:no|number)|serial\\s*no|ref(?:erence)?\\s*(?:no|number)|id\\s*(?:no|number)|roll\\s*(?:no|number))[^\\n:]{0,20}[:\\-]?\\s*((?=[A-Za-z0-9\\-\\/]*\\d)[A-Za-z0-9][A-Za-z0-9\\-\\/]{2,24})`,
   "i",
@@ -83,31 +195,44 @@ const NAME_LABEL = new RegExp(
   `(?:^|\\n)\\s*(?:name|student\\s*name|candidate\\s*name|applicant\\s*name|employee\\s*name|holder\\s*name|issued\\s*to|belongs\\s*to)[^\\n:]{0,20}[:\\-]\\s*([A-Za-z][A-Za-z.'\\-]*(?: +[A-Za-z][A-Za-z.'\\-]*){0,5})`,
   "i",
 );
-const TOTAL_MARKS = /(total\s*marks?|maximum\s*marks?|out\\s*of)\s*[:\-]?\s*(\d{2,4})/i;
+const TOTAL_MARKS = /(total\s*marks?|maximum\s*marks?|out\s*of)\s*[:\-]?\s*(\d{2,4})/i;
+
+/**
+ * Finds the first date that follows any label match on the same line. The
+ * label itself is never parsed as a date (the old implementation did exactly
+ * that and therefore almost never found an expiry date).
+ */
+function firstDateAfterLabels(text: string, label: RegExp): string | null {
+  label.lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = label.exec(text)) !== null) {
+    const from = match.index + match[0].length;
+    const lineEnd = text.indexOf("\n", from);
+    const window = text.slice(from, lineEnd === -1 ? from + 80 : Math.min(lineEnd, from + 80));
+    const parsed = parseDateValue(window);
+    if (parsed) return parsed;
+  }
+  return null;
+}
+
+/** Extracts only dates that are explicitly labelled as an expiry. */
+export function extractExpiryDate(text: string): string | null {
+  if (!text) return null;
+  return firstDateAfterLabels(text, EXPIRY_LABEL);
+}
+
+/** Extracts a labelled issue date (used to avoid confusing it with expiry). */
+export function extractIssueDate(text: string): string | null {
+  if (!text) return null;
+  return firstDateAfterLabels(text, ISSUE_LABEL);
+}
 
 export function extractFields(text: string, filename: string): DocFields {
   const hay = `${filename} \n ${text}`;
   const docType = detectDocType(text, filename);
 
-  let expiryDate: string | null = null;
-  const expMatch = hay.match(EXPIRY_LABEL);
-  if (expMatch) {
-    const parsed = parseDate(expMatch[1]);
-    if (parsed) expiryDate = parsed;
-  }
-  if (!expiryDate) {
-    // Visa / passport style: "valid until 12/2027"
-    const until = hay.match(/valid\s*(?:upto|until|till)\s*([^\n]{0,30})/i);
-    if (until) expiryDate = parseDate(until[1]);
-  }
-  if (!expiryDate) {
-    const any = hay.match(new RegExp(`\\b(\\d{1,2}[\\s-]+${MONTHS}[\\s-]+\\d{4})\\b`, "i"));
-    if (any) expiryDate = parseDate(any[1]);
-  }
-
-  let issueDate: string | null = null;
-  const issMatch = hay.match(ISSUE_LABEL);
-  if (issMatch) issueDate = parseDate(issMatch[1]);
+  const expiryDate = extractExpiryDate(hay);
+  const issueDate = extractIssueDate(hay);
 
   let documentNumber: string | null = null;
   const numMatch = hay.match(DOCNUM_LABEL);
@@ -130,15 +255,31 @@ export function extractFields(text: string, filename: string): DocFields {
     documentNumber,
     personName,
     issueDate,
-    expiryDate,
+    expiryDate: expiryDate && expiryDate !== issueDate ? expiryDate : null,
     issuingAuthority: authority ? authority[2].trim() : null,
     totalMarks: marks ? marks[2] : null,
   };
 }
 
+/** Whole-day difference between today (UTC) and an ISO date. Negative = past. */
 export function daysUntil(iso: string | null): number | null {
   if (!iso) return null;
-  const t = new Date(iso).getTime();
-  if (isNaN(t)) return null;
-  return Math.round((t - Date.now()) / 864e5);
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
+  if (!match) return null;
+  const target = Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  if (isNaN(target)) return null;
+  const now = new Date();
+  const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  return Math.round((target - today) / 864e5);
+}
+
+/** Buckets an expiry date for the dashboard: expired, 7, 30, 90 or later. */
+export function expiryBucket(iso: string | null): "expired" | "7" | "30" | "90" | "later" | null {
+  const days = daysUntil(iso);
+  if (days === null) return null;
+  if (days < 0) return "expired";
+  if (days <= 7) return "7";
+  if (days <= 30) return "30";
+  if (days <= 90) return "90";
+  return "later";
 }

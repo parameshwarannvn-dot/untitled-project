@@ -11,7 +11,7 @@ export async function GET(request: Request) {
     if ("response" in auth) return auth.response;
     const { user } = auth;
     const db = getDb();
-    const shared = user.role === "admin" || user.role === "staff";
+    const shared = user.role === "admin";
     const scopeSql = shared ? "" : "AND user_id = ?";
     const scopeArgs = shared ? [] : [user.id];
 

@@ -2,13 +2,11 @@ import { NextResponse } from "next/server";
 import { requireUserOr401, handleError } from "@/lib/server/http";
 import { ingestDocument } from "@/lib/server/vault";
 import { logActivity } from "@/lib/server/auth";
+import { validateFile } from "@/lib/server/files";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
-
-const ALLOWED = ["pdf", "png", "jpg", "jpeg", "webp", "bmp", "tif", "tiff", "txt"];
-const MAX_BYTES = 40 * 1024 * 1024;
 
 export async function POST(request: Request) {
   try {
@@ -24,31 +22,23 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "No file was uploaded" }, { status: 400 });
     }
 
-    const source = (form.get("source") as "upload" | "scan" | "mobile") || "upload";
+    const rawSource = form.get("source");
+    const source: "upload" | "scan" | "mobile" =
+      rawSource === "scan" || rawSource === "mobile" ? rawSource : "upload";
     const results = [];
     for (const file of files) {
-      const ext = (file.name.split(".").pop() || "").toLowerCase();
-      if (!ALLOWED.includes(ext)) {
-        results.push({
-          file: file.name,
-          error: `Unsupported file type .${ext}. Allowed: ${ALLOWED.join(", ")}`,
-        });
-        continue;
-      }
-      if (file.size > MAX_BYTES) {
-        results.push({
-          file: file.name,
-          error: `File is larger than ${MAX_BYTES / 1024 / 1024} MB`,
-        });
-        continue;
-      }
       const buf = Buffer.from(await file.arrayBuffer());
+      const validation = validateFile(buf, file.name);
+      if (!validation.ok) {
+        results.push({ file: file.name, error: validation.error });
+        continue;
+      }
       try {
         const { doc, detection, warnings } = await ingestDocument(
           user,
           buf,
           file.name,
-          file.type,
+          validation.mime,
           source,
         );
         results.push({ file: file.name, document: doc, detection, warnings });

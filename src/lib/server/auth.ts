@@ -108,6 +108,7 @@ export async function setSessionCookie(token: string, expires: string) {
   store.set(COOKIE, token, {
     httpOnly: true,
     sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
     path: "/",
     expires: new Date(expires),
   });
@@ -189,3 +190,61 @@ export function logActivity(
     )
     .run(uid("act_"), userId, action, docId, docName, detail, nowIso());
 }
+
+/**
+ * Updates the signed-in user's display name and/or password. Changing the
+ * password requires the current one, so a stolen session token cannot silently
+ * lock the real owner out.
+ */
+export function updateProfile(
+  userId: string,
+  input: { name?: string; currentPassword?: string; newPassword?: string },
+): User {
+  const db = getDb();
+  const row = db
+    .prepare("SELECT id, email, name, password_hash, salt, role, created_at FROM users WHERE id = ?")
+    .get(userId) as
+    | {
+        id: string;
+        email: string;
+        name: string;
+        password_hash: string;
+        salt: string;
+        role: Role;
+        created_at: string;
+      }
+    | undefined;
+  if (!row) throw new AuthError("Account not found", 404);
+
+  const name =
+    typeof input.name === "string" && input.name.trim()
+      ? input.name.trim().slice(0, 80)
+      : row.name;
+
+  if (input.newPassword) {
+    if (input.newPassword.length < 8) {
+      throw new AuthError("New password must be at least 8 characters", 400);
+    }
+    if (!input.currentPassword || !verifyPassword(input.currentPassword, row.salt, row.password_hash)) {
+      throw new AuthError("Your current password is incorrect", 403);
+    }
+    const { hash, salt } = hashPassword(input.newPassword);
+    db.prepare("UPDATE users SET name = ?, password_hash = ?, salt = ? WHERE id = ?").run(
+      name,
+      hash,
+      salt,
+      userId,
+    );
+  } else {
+    db.prepare("UPDATE users SET name = ? WHERE id = ?").run(name, userId);
+  }
+
+  return {
+    id: row.id,
+    email: row.email,
+    name,
+    role: row.role,
+    created_at: row.created_at,
+  };
+}
+

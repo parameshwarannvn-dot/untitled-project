@@ -11,7 +11,6 @@ import {
 import { CameraView, useCameraPermissions, type CameraView as CameraViewType } from "expo-camera";
 import * as ImagePicker from "expo-image-picker";
 import * as DocumentPicker from "expo-document-picker";
-import * as ImageManipulator from "expo-image-manipulator";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { Badge, Button, Card, ErrorBox, SectionTitle } from "@/components/ui";
@@ -43,8 +42,6 @@ export default function ScannerScreen() {
   const [image, setImage] = useState<string | null>(null);
   const [fileName, setFileName] = useState("scan.jpg");
   const [mime, setMime] = useState("image/jpeg");
-  const [brightness, setBrightness] = useState(1);
-  const [contrast, setContrast] = useState(1);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ScanResult | null>(null);
@@ -109,19 +106,6 @@ export default function ScannerScreen() {
     setResult(null);
     setSaved(false);
     setMode("preview");
-  }
-
-  async function applyEnhance() {
-    if (!image) return;
-    try {
-      const manip = await ImageManipulator.manipulateAsync(image, [], {
-        brightness,
-        contrast,
-      });
-      setImage(manip.uri);
-    } catch {
-      setError("Could not apply the image adjustments.");
-    }
   }
 
   async function analyze() {
@@ -229,49 +213,7 @@ export default function ScannerScreen() {
           <Image source={{ uri: image }} style={styles.preview} resizeMode="contain" />
           <Text style={styles.fileName}>{fileName}</Text>
 
-          <SectionTitle>Image adjustments</SectionTitle>
-          <View style={styles.sliderRow}>
-            <Text style={styles.sliderLabel}>Brightness</Text>
-            <Text style={styles.sliderValue}>{brightness.toFixed(2)}</Text>
-          </View>
-          <View style={styles.chipRow}>
-            {[0.8, 1, 1.2, 1.4].map((b) => (
-              <Text
-                key={b}
-                accessibilityRole="button"
-                onPress={() => setBrightness(b)}
-                style={[
-                  styles.chip,
-                  brightness === b && styles.chipActive,
-                ]}
-              >
-                {b.toFixed(1)}
-              </Text>
-            ))}
-          </View>
-          <View style={styles.sliderRow}>
-            <Text style={styles.sliderLabel}>Contrast</Text>
-            <Text style={styles.sliderValue}>{contrast.toFixed(2)}</Text>
-          </View>
-          <View style={styles.chipRow}>
-            {[0.8, 1, 1.2, 1.4].map((c) => (
-              <Text
-                key={c}
-                accessibilityRole="button"
-                onPress={() => setContrast(c)}
-                style={[
-                  styles.chip,
-                  contrast === c && styles.chipActive,
-                ]}
-              >
-                {c.toFixed(1)}
-              </Text>
-            ))}
-          </View>
-          <View style={{ height: 12 }} />
-          <Button title="Apply adjustments" variant="ghost" onPress={applyEnhance} />
-
-          <View style={{ height: 12 }} />
+          <View style={{ height: 12 }} />          <View style={{ height: 12 }} />
           <Button
             title={busy ? "Analysing…" : "Analyse for duplicates"}
             onPress={analyze}

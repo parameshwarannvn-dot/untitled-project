@@ -8,12 +8,14 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useRouter } from "expo-router";
 import { Button, Card, ErrorBox, Field } from "@/components/ui";
 import { useAuth } from "@/lib/auth";
 import { colors } from "@/lib/theme";
 
 export default function RegisterScreen() {
   const { signUp } = useAuth();
+  const router = useRouter();
   const insets = useSafeAreaInsets();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -81,6 +83,13 @@ export default function RegisterScreen() {
             disabled={!email || password.length < 8}
           />
         </Card>
+        <Text
+          style={styles.link}
+          accessibilityRole="button"
+          onPress={() => router.push("/(auth)/login")}
+        >
+          Already have an account? Sign in
+        </Text>
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -91,4 +100,11 @@ const styles = StyleSheet.create({
   container: { paddingHorizontal: 20 },
   title: { color: colors.text, fontSize: 26, fontWeight: "800" },
   subtitle: { color: colors.muted, fontSize: 13, marginTop: 6 },
+  link: {
+    color: colors.primary,
+    fontSize: 13,
+    fontWeight: "600",
+    textAlign: "center",
+    marginTop: 18,
+  },
 });

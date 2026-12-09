@@ -91,14 +91,21 @@ export async function ingestDocument(
     phash = await perceptualHash(buf);
   }
 
-  // Comparison against the ENTIRE stored collection (all users, all documents
-  // that are not soft-deleted) — the vault is shared.
+  // Comparison against the documents this user is allowed to see. Regular
+  // users are compared only against their own files so another person's
+  // private document names and text never leak through a match. Admins may
+  // compare against the whole vault for oversight.
+  const candidateWhere =
+    user.role === "admin"
+      ? "status != 'deleted'"
+      : "status != 'deleted' AND user_id = ?";
+  const candidateArgs = user.role === "admin" ? [] : [user.id];
   const candidates = db
     .prepare(
       `SELECT id, name, sha256, phash, text, doc_type, created_at
-       FROM documents WHERE status != 'deleted'`,
+       FROM documents WHERE ${candidateWhere}`,
     )
-    .all() as {
+    .all(...candidateArgs) as {
       id: string;
       name: string;
       sha256: string;
@@ -189,7 +196,11 @@ export async function ingestDocument(
     }
   }
 
-  const category = forcedCategory || detection.category;
+  // "No Match Found" is a detection outcome, not a storage category: a file
+  // with no duplicate becomes an original. (Previously it was stored verbatim
+  // as "No Match Found", which hid every new upload from the Originals view.)
+  const detected = forcedCategory || detection.category;
+  const category = detected === "No Match Found" ? "original" : detected;
   const isDuplicate =
     category === "Exact Duplicate" ||
     category === "Likely Duplicate" ||
@@ -316,6 +327,22 @@ export function getDocument(id: string): DocumentRow | undefined {
     .get(id) as DocumentRow | undefined;
 }
 
+/**
+ * Returns a document only when the caller is allowed to see it. Regular users
+ * can only reach their own files; admins can reach everything. A missing or
+ * unauthorised id both return `undefined` so the API answers 404 and never
+ * reveals whether another user's document exists.
+ */
+export function getOwnedDocument(
+  id: string,
+  user: Pick<User, "id" | "role">,
+): DocumentRow | undefined {
+  const doc = getDocument(id);
+  if (!doc) return undefined;
+  if (doc.user_id !== user.id && user.role !== "admin") return undefined;
+  return doc;
+}
+
 export function listDocuments(opts: {
   userId: string;
   role: string;
@@ -327,7 +354,7 @@ export function listDocuments(opts: {
   const db = getDb();
   const where: string[] = ["status != 'deleted'"];
   const params: (string | number)[] = [];
-  if (opts.role !== "admin" && opts.role !== "staff") {
+  if (opts.role !== "admin") {
     where.push("user_id = ?");
     params.push(opts.userId);
   }
